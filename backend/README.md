@@ -78,6 +78,19 @@ select * from v_question_bank_stats;   -- total 785、mcq 169、tf 16、short 60
 3. 觸發：後台 Database › Webhooks › Create：Table `pending_questions`、Event `Insert`、Type `Supabase Edge Functions`（選 notify-pending）、HTTP Headers 加 `x-webhook-secret` ＝ 上面設的 `WEBHOOK_SECRET`。
 4. 測試：在網站用新人帳號問一個小橘查不到的問題，信箱會收到信；Edge Functions › notify-pending › Logs 可看結果。
 
+## 回覆後通知新人（資深回覆 → 新人收到信）
+
+函式：`supabase/functions/notify-reply/`（用 Resend 寄信）。用**專用的金鑰** `NEWRESEND_API_KEY`，和 `notify-pending` 的 `RESEND_API_KEY` 分開。資深回覆時，站內提醒（`notified_at`、新人首頁的「資深新回覆」）仍由資料庫函式 `reply_pending` 處理；這支函式只多寄一封信，不寫回資料庫。
+
+1. Secrets（Edge Functions › Secrets）：`NEWRESEND_API_KEY`（Resend 的 key）、`WEBHOOK_SECRET`（和 `notify-pending` **同一串**）。選填：`NEWMAIL_FROM`（寄件人，沒設就用 `經驗柑仔店 <onboarding@resend.dev>`；有驗證過的網域後改成 `經驗柑仔店 <noreply@你的網域>`）、`SITE_URL`。
+2. 部署：`supabase functions deploy notify-reply --no-verify-jwt`（或在後台貼上 `index.ts`，並關閉 Verify JWT）。
+3. 觸發：後台 Database › Webhooks › **再建一個**：Table `pending_questions`、Event 選 **Update**（不是 Insert）、Type `Supabase Edge Functions`（選 notify-reply）、HTTP Headers 加 `x-webhook-secret` ＝ `WEBHOOK_SECRET`。原本 `notify-pending` 的 Insert Webhook 不要動。
+4. 測試：用資深帳號回覆一個待確認的問題，提問的新人信箱會收到信；Edge Functions › notify-reply › Logs 可看結果（Resend 拒絕時會寫出原因，函式回 502）。
+
+注意：
+- **Resend 沒有驗證網域時，只能寄到註冊那個 Resend 帳號的信箱**，寄給其他新人會被拒絕。要讓每位新人都收得到，要先在那個 Resend 帳號驗證網域，再設定 `NEWMAIL_FROM`。示範新人的 email（`@haowu.example`）是假的，不會收到信。
+- 函式只在 `pending_questions` 的狀態從「待處理」變成「已回覆」的那一次寄信；新人打開待確認清單（`seen` 變成 true）等其他更新會被略過，所以一則回覆只會寄一封。**不要改成用 `notified_at` 判斷**：它在回覆的同一個動作就被填好了，用它判斷會讓每一次回覆都被略過。
+
 ## 問小橘接 Gemini（RAG）
 
 原本的 `ask_xiaoju`（資料庫 SQL 比對）保留當備援；新的流程是：問題 → Gemini 轉向量 → `knowledge_chunks` 找最像的 SOP 規則／案例 → Gemini 回答。

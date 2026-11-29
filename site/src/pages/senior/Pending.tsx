@@ -7,7 +7,7 @@ import { Layout, Tabs } from '../../components/Layout';
 
 type Filter = '待處理' | '已回覆' | '全部';
 
-/** 資深 4｜待確認清單：回覆。回答小橘查不到的問題；目前沒有寄信服務，送出後做站內通知 */
+/** 資深 4｜待確認清單：回覆。回答小橘查不到的問題；送出後做站內通知，並由 notify-reply 寄信通知新人（新問題寄給資深的是 notify-pending） */
 export default function SPending() {
   const toast = useToast();
   const modal = useModal();

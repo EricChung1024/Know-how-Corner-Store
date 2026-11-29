@@ -85,6 +85,27 @@
 
 ---
 
+## 2026-11-29（31）兩個方向的寄信對齊：新問題 → 寄給資深；資深回覆 → 寄給新人
+
+- 使用者說明期望的行為：新人的問題進「待確認」就寄信給資深；資深回覆後就寄通知信給新人。
+- 對照程式：前者是 `notify-pending`（`pending_questions` INSERT 觸發，原本就有）；後者是 `notify-reply`（UPDATE 觸發，上一則新增）。小橘判成「請問資深」（Gemini 的 `record_ask`、SQL 版的 `ask_xiaoju`）都會寫進 `pending_questions`，所以都會觸發。同一位新人重複問同一題而前一題還在待處理時不會再新增一筆，也就不會再寄信（本來的去重設計）。
+- 這次只改畫面文字：`api.ts` 的 `replyPending` 預覽主旨改成和 `notify-reply` 寄出的信一致（「【經驗柑仔店】OO回覆了你的問題」），並更新兩段寫著「目前沒有寄信服務」的過時註解。畫面仍然只說「已通知」不說「已寄信」，因為信是 Webhook 在背景寄的，前端看不到有沒有寄成功。
+- 驗證：`npm run build` 通過。
+- 要讓兩個方向都真的寄信，還需要使用者做的設定（不是程式能做的）：①部署 `notify-pending`、`notify-reply`；②兩個 Database Webhook（`pending_questions` 的 Insert → notify-pending；Update → notify-reply，都帶 `x-webhook-secret`）；③沒有驗證網域時，Resend 只能寄到註冊該帳號的信箱，示範新人的假 email 收不到。步驟見 `backend/README.md`。
+
+---
+
+## 2026-11-29（30）資深回覆後寄信給新人：新增 Edge Function `notify-reply`
+
+- 使用者在 Supabase Secrets 加了第二把 Resend 金鑰 `NEWRESEND_API_KEY`，用途是「主管回答後通知新人」；寄件人顯示名稱 `經驗柑仔店`（寄件地址沒指定，預設沿用 `onboarding@resend.dev`，可用 `NEWMAIL_FROM` 覆蓋）。
+- 新增 `backend/supabase/functions/notify-reply/index.ts`：Database Webhook（`pending_questions` 的 **UPDATE**）觸發，只有 `old_record.status` 不是「已回覆」、`record.status` 是「已回覆」時寄信給提問的新人（內容：問題、回覆、回覆的人、網站連結）；用 `x-webhook-secret`（和 `notify-pending` 共用 `WEBHOOK_SECRET`）驗證；Resend 拒絕時回 502 並把原因寫進 Logs；使用者輸入的文字會跳脫。
+- ⚠️ 差點犯的錯：第一版寫了「`notified_at` 有值就略過」，但資料庫的 `reply_pending` 在回覆的同一個動作就把 `notified_at` 填好，這樣每一次真實回覆都會被略過；測試用 `notified_at` 為空的假資料所以沒抓到。已改成只看狀態變化，測試也改成貼近真實（`notified_at` 已有值也要寄）。函式不寫回資料庫（站內通知仍由 `reply_pending` 負責），所以不會有 UPDATE 循環；新人打開待確認清單（`seen` 變 true）的 UPDATE 會因舊狀態已是「已回覆」而略過。
+- 測試：`backend/tests/edge.test.mjs` 加 notify-reply 的測試（暗號、非 UPDATE、未回覆、正常寄信與內容跳脫、`NEWMAIL_FROM`、只寄一封、Resend 403、沒有 email、沒設金鑰）；全部通過。
+- **限制**：Resend 沒驗證網域只能寄到註冊該 Resend 帳號的信箱；示範新人的 email 是假的，收不到。要讓每位新人收到信，第二個 Resend 帳號要先驗證網域，再設定 `NEWMAIL_FROM`。
+- **還沒部署**：要使用者 `supabase functions deploy notify-reply --no-verify-jwt`（或後台貼上），並建立第二個 Database Webhook（Table `pending_questions`、Event Update、header `x-webhook-secret`），步驟見 `backend/README.md`「回覆後通知新人」。我沒有部署權限。
+
+---
+
 ## 2026-11-27（29）新人頁面拿掉「匯出 Word」，只留「匯出 PDF」
 
 - 使用者要求：新人不應該有「匯出 Word」按鈕。
