@@ -209,6 +209,17 @@ await import(pathToFileURL(F + 'notify-reply/index.ts').href);   // handler 換�
   [s, j] = await hook(upd()); assert.equal(s, 502); assert.ok(/own email/.test(JSON.stringify(j.detail)));
   assert.equal(sent.length, n0 + 1); resend = 'ok';
 
+  // 固定收件人 NEWNOTIFY_TO：所有回覆通知集中寄到同一個（或多個）信箱，信裡寫明是給誰的；不管新人有沒有 email 都寄
+  globalThis.__extraEnv.NEWNOTIFY_TO = ' box2@x.example , box3@x.example ';
+  n0 = sent.length; [s, j] = await hook(upd()); assert.deepEqual([s, j.sent], [200, 1]);
+  assert.deepEqual(sent.at(-1).body.to, ['box2@x.example', 'box3@x.example']);
+  assert.ok(sent.at(-1).body.subject.includes('林佩珊') && sent.at(-1).body.subject.includes('吳佳蓉'), sent.at(-1).body.subject);
+  assert.ok(sent.at(-1).body.html.includes('吳佳蓉 的問題有回覆了') && sent.at(-1).body.html.includes('請轉告 吳佳蓉（wu@x.example）') && sent.at(-1).body.html.includes('7 天內，<br>請放心'));
+  asker = { name: '沒信箱' }; n0 = sent.length; [s, j] = await hook(upd()); assert.equal(j.sent, 1); assert.deepEqual(sent.at(-1).body.to, ['box2@x.example', 'box3@x.example']); assert.ok(sent.at(-1).body.html.includes('請轉告 沒信箱：'));
+  asker = { name: '吳佳蓉', email: 'wu@x.example' };
+  delete globalThis.__extraEnv.NEWNOTIFY_TO;
+  [s, j] = await hook(upd()); assert.deepEqual(sent.at(-1).body.to, ['wu@x.example']); assert.ok(!sent.at(-1).body.html.includes('請轉告'), '沒設固定收件人就寄給新人本人，不加轉告說明');
+
   // 新人沒有 email → 略過，不寄
   asker = { name: '沒信箱' }; n0 = sent.length; [s, j] = await hook(upd()); assert.ok(j.skipped); assert.equal(sent.length, n0); asker = { name: '吳佳蓉', email: 'wu@x.example' };
 
