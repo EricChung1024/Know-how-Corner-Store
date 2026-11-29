@@ -85,6 +85,16 @@
 
 ---
 
+## 2026-11-29（32）notify-reply 加固定收件人 `NEWNOTIFY_TO`（沒有網域時，所有回覆通知集中寄到信箱 2）
+
+- 背景：兩把 Resend 金鑰分屬兩個 Resend 帳號。沒有網域時每個帳號只能寄到自己的註冊信箱，所以使用者決定：寄給資深的信統一寄信箱 1（`notify-pending` 原本就有 `NOTIFY_TO`），寄給新人的信統一寄信箱 2（註冊 `NEWRESEND_API_KEY` 的信箱，`ericchung9139@gmail.com`）。實測時 Resend 的拒絕訊息就寫出該帳號的註冊信箱，證實了這點。
+- 改了 `backend/supabase/functions/notify-reply/index.ts`：新增選填 Secret `NEWNOTIFY_TO`（多個用逗號分隔）。有填 → 所有回覆通知寄到這些信箱，主旨改成「【經驗柑仔店】OO回覆了{新人姓名}的問題」，信裡加一段「請轉告 {新人姓名}（email）」的說明，新人沒有 email 也照寄；沒填 → 維持原行為（寄給提問的新人本人，沒有轉告說明）。有網域後刪掉 `NEWNOTIFY_TO` 即可改回各自寄給新人。
+- 測試：`edge.test.mjs` 加 `NEWNOTIFY_TO` 的案例（多個收件人與空白、主旨與內文、新人沒有 email、刪除後恢復寄給本人）；通過。
+- 文件：`backend/README.md`「回覆後通知新人」更新。
+- **還沒部署**：函式要重新部署，並在 Edge Functions › Secrets 新增 `NEWNOTIFY_TO`＝註冊 `NEWRESEND_API_KEY` 那個 Resend 帳號的信箱；沒重新部署前，線上的 `notify-reply` 仍是舊版（寄給提問新人本人）。
+
+---
+
 ## 2026-11-29（31）兩個方向的寄信對齊：新問題 → 寄給資深；資深回覆 → 寄給新人
 
 - 使用者說明期望的行為：新人的問題進「待確認」就寄信給資深；資深回覆後就寄通知信給新人。

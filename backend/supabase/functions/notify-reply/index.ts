@@ -5,6 +5,9 @@
 // 需要的 Secrets（Edge Functions › Secrets）：
 //   NEWRESEND_API_KEY  Resend 的 API key（這支專用；notify-pending 用的是另一把 RESEND_API_KEY）
 //   WEBHOOK_SECRET     和 notify-pending 共用同一串（Database Webhook 的 header x-webhook-secret 要填一樣的，防止別人亂呼叫來寄信）
+//   NEWNOTIFY_TO       （選填）固定收件人，多個用逗號分隔。有填的話，所有「資深回覆了」的信都寄到這裡，不管是哪位新人
+//                      （信裡會寫明是給誰的，請收信的人轉告）。沒有網域時，Resend 只能寄到註冊該帳號的信箱，請填那個信箱；
+//                      有網域後把它刪掉，就會改成各自寄給提問的新人本人。（和 notify-pending 的 NOTIFY_TO 同一個概念）
 //   NEWMAIL_FROM       （選填）寄件人，預設「經驗柑仔店 <onboarding@resend.dev>」。有驗證過的網域後，改成 經驗柑仔店 <noreply@你的網域>
 //   SITE_URL           （選填）網站網址，預設 GitHub Pages。
 // SUPABASE_URL、SUPABASE_SERVICE_ROLE_KEY 由 Supabase 自動提供，不用設定。
@@ -41,14 +44,19 @@ Deno.serve(async req => {
     });
     if (!r0.ok) throw new Error(`讀資料失敗 ${r0.status}`);
     const asker = ((await r0.json()) as { name?: string; email?: string }[])[0];
-    if (!asker?.email) return json({ skipped: 'no recipient' });
+    // 固定收件人（沒有網域時，全部集中寄到註冊 Resend 的那個信箱）；沒設才寄給提問的新人本人
+    const fixed = env('NEWNOTIFY_TO').split(',').map(x => x.trim()).filter(Boolean);
+    if (!fixed.length && !asker?.email) return json({ skipped: 'no recipient' });
+    const to = fixed.length ? fixed : [asker!.email!];
+    const name = asker?.name || '新人';
 
     const site = (env('SITE_URL') || 'https://ericchung1024.github.io/Know-how-Corner-Store/').replace(/\/?$/, '/');
     const from = env('NEWMAIL_FROM') || '經驗柑仔店 <onboarding@resend.dev>';
     const who = String(rec.replied_by || '資深同事');
     // lang="zh-Hant"＋繁體字型：沒指定時，信件軟體會用簡體字形顯示「覆」「往」等字
     const html = `<div lang="zh-Hant" style="font-family:'PingFang TC','Microsoft JhengHei','Noto Sans TC',sans-serif;line-height:1.7;color:#2b1d14">
-<h2 style="margin:0 0 8px">${esc(asker.name || '你')}，你的問題有回覆了</h2>
+<h2 style="margin:0 0 8px">${fixed.length ? `${esc(name)} 的問題有回覆了` : `${esc(name)}，你的問題有回覆了`}</h2>
+${fixed.length ? `<p style="margin:0 0 12px;padding:8px 12px;background:#fff8e6;border:1px dashed #d9805f;font-size:13px">這封信集中寄到固定信箱（目前還不能分別寄給每位新人），請轉告 ${esc(name)}${asker?.email ? `（${esc(asker.email)}）` : ''}：到網站「問答亭 › 待確認清單」查看回覆。</p>` : ''}
 <p style="margin:0 0 4px;color:#8a7a6c;font-size:13px">你問的問題</p>
 <blockquote style="margin:0 0 12px;padding:10px 14px;background:#f3ebe0;border-left:4px solid #c9b8a6">${esc(rec.question).replace(/\n/g, '<br>')}</blockquote>
 <p style="margin:0 0 4px;color:#8a7a6c;font-size:13px">${esc(who)} 的回覆</p>
@@ -59,7 +67,7 @@ Deno.serve(async req => {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { authorization: `Bearer ${env('NEWRESEND_API_KEY')}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ from, to: [asker.email], subject: `【經驗柑仔店】${who}回覆了你的問題`, html }),
+      body: JSON.stringify({ from, to, subject: fixed.length ? `【經驗柑仔店】${who}回覆了${name}的問題` : `【經驗柑仔店】${who}回覆了你的問題`, html }),
     });
     const out = await r.json().catch(() => ({}));
     if (!r.ok) { console.error('Resend 拒絕寄信', r.status, JSON.stringify(out)); return json({ error: 'Resend 拒絕寄信', detail: out }, 502); }
