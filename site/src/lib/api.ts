@@ -205,10 +205,11 @@ export const listMyPending = () => rpc<T.Pending[]>('list_my_pending');
 export const markRepliesSeen = () => rpc<boolean>('mark_replies_seen');
 export const getMyQaStats = () => rpc<T.MyQaStats>('get_my_qa_stats');
 export const listPending = (status = '待處理') => rpc<T.Pending[]>('list_pending', { p_status: status });
-/** 目前沒有寄信服務：只做站內通知（新人首頁會出現回覆提醒）；畫面誠實顯示「已通知」，不說「已寄信」。 */
+/** 回覆後：資料庫函式 reply_pending 做站內通知（新人首頁出現回覆提醒）；另外 Database Webhook 會觸發 Edge Function notify-reply 寄信給新人。
+ *  信是 Webhook 在背景寄的，這裡看不到有沒有寄成功，所以畫面只說「已通知」，不說「已寄信」；主旨與 notify-reply 寄出的信一致。 */
 export async function replyPending(id: string, reply: string): Promise<{ pending: T.Pending; mail: T.MailPreview }> {
   const p = await rpc<T.Pending>('reply_pending', { p_id: id, p_reply: reply });
-  return { pending: p, mail: { to: p.askerEmail, toName: p.askerName, subject: `${p.repliedBy}回覆了你在問答亭的問題`, question: p.question, askedAt: p.date, sentAt: p.repliedAt, sent: false } };
+  return { pending: p, mail: { to: p.askerEmail, toName: p.askerName, subject: `【經驗柑仔店】${p.repliedBy}回覆了你的問題`, question: p.question, askedAt: p.date, sentAt: p.repliedAt, sent: false } };
 }
 export const getQaStats = () => rpc<T.QaStats>('get_qa_stats');
 

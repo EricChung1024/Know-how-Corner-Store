@@ -85,6 +85,16 @@
 
 ---
 
+## 2026-11-29（31）兩個方向的寄信對齊：新問題 → 寄給資深；資深回覆 → 寄給新人
+
+- 使用者說明期望的行為：新人的問題進「待確認」就寄信給資深；資深回覆後就寄通知信給新人。
+- 對照程式：前者是 `notify-pending`（`pending_questions` INSERT 觸發，原本就有）；後者是 `notify-reply`（UPDATE 觸發，上一則新增）。小橘判成「請問資深」（Gemini 的 `record_ask`、SQL 版的 `ask_xiaoju`）都會寫進 `pending_questions`，所以都會觸發。同一位新人重複問同一題而前一題還在待處理時不會再新增一筆，也就不會再寄信（本來的去重設計）。
+- 這次只改畫面文字：`api.ts` 的 `replyPending` 預覽主旨改成和 `notify-reply` 寄出的信一致（「【經驗柑仔店】OO回覆了你的問題」），並更新兩段寫著「目前沒有寄信服務」的過時註解。畫面仍然只說「已通知」不說「已寄信」，因為信是 Webhook 在背景寄的，前端看不到有沒有寄成功。
+- 驗證：`npm run build` 通過。
+- 要讓兩個方向都真的寄信，還需要使用者做的設定（不是程式能做的）：①部署 `notify-pending`、`notify-reply`；②兩個 Database Webhook（`pending_questions` 的 Insert → notify-pending；Update → notify-reply，都帶 `x-webhook-secret`）；③沒有驗證網域時，Resend 只能寄到註冊該帳號的信箱，示範新人的假 email 收不到。步驟見 `backend/README.md`。
+
+---
+
 ## 2026-11-29（30）資深回覆後寄信給新人：新增 Edge Function `notify-reply`
 
 - 使用者在 Supabase Secrets 加了第二把 Resend 金鑰 `NEWRESEND_API_KEY`，用途是「主管回答後通知新人」；寄件人顯示名稱 `經驗柑仔店`（寄件地址沒指定，預設沿用 `onboarding@resend.dev`，可用 `NEWMAIL_FROM` 覆蓋）。
