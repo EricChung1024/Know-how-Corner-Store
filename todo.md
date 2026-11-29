@@ -85,6 +85,17 @@
 
 ---
 
+## 2026-11-29（30）資深回覆後寄信給新人：新增 Edge Function `notify-reply`
+
+- 使用者在 Supabase Secrets 加了第二把 Resend 金鑰 `NEWRESEND_API_KEY`，用途是「主管回答後通知新人」；寄件人顯示名稱 `經驗柑仔店`（寄件地址沒指定，預設沿用 `onboarding@resend.dev`，可用 `NEWMAIL_FROM` 覆蓋）。
+- 新增 `backend/supabase/functions/notify-reply/index.ts`：Database Webhook（`pending_questions` 的 **UPDATE**）觸發，只有 `old_record.status` 不是「已回覆」、`record.status` 是「已回覆」時寄信給提問的新人（內容：問題、回覆、回覆的人、網站連結）；用 `x-webhook-secret`（和 `notify-pending` 共用 `WEBHOOK_SECRET`）驗證；Resend 拒絕時回 502 並把原因寫進 Logs；使用者輸入的文字會跳脫。
+- ⚠️ 差點犯的錯：第一版寫了「`notified_at` 有值就略過」，但資料庫的 `reply_pending` 在回覆的同一個動作就把 `notified_at` 填好，這樣每一次真實回覆都會被略過；測試用 `notified_at` 為空的假資料所以沒抓到。已改成只看狀態變化，測試也改成貼近真實（`notified_at` 已有值也要寄）。函式不寫回資料庫（站內通知仍由 `reply_pending` 負責），所以不會有 UPDATE 循環；新人打開待確認清單（`seen` 變 true）的 UPDATE 會因舊狀態已是「已回覆」而略過。
+- 測試：`backend/tests/edge.test.mjs` 加 notify-reply 的測試（暗號、非 UPDATE、未回覆、正常寄信與內容跳脫、`NEWMAIL_FROM`、只寄一封、Resend 403、沒有 email、沒設金鑰）；全部通過。
+- **限制**：Resend 沒驗證網域只能寄到註冊該 Resend 帳號的信箱；示範新人的 email 是假的，收不到。要讓每位新人收到信，第二個 Resend 帳號要先驗證網域，再設定 `NEWMAIL_FROM`。
+- **還沒部署**：要使用者 `supabase functions deploy notify-reply --no-verify-jwt`（或後台貼上），並建立第二個 Database Webhook（Table `pending_questions`、Event Update、header `x-webhook-secret`），步驟見 `backend/README.md`「回覆後通知新人」。我沒有部署權限。
+
+---
+
 ## 2026-11-27（29）新人頁面拿掉「匯出 Word」，只留「匯出 PDF」
 
 - 使用者要求：新人不應該有「匯出 Word」按鈕。

@@ -162,4 +162,59 @@ await import(pathToFileURL(F + 'embed-knowledge/index.ts').href);
 [s, j] = await run({}); assert.deepEqual([s, j.ok, j.embeddedNow], [200, true, 120]);
 assert.equal(calls.filter(c => c.url.includes('batchEmbedContents')).length, 3);   // 120 筆分 3 批（50/50/20）
 assert.equal(calls.filter(c => c.url.includes('batchEmbedContents'))[0].body.requests[0].outputDimensionality, 768);
-console.log('edge functions mock 測試通過');
+// ---- notify-reply：資深回覆後，用 Resend 寄信通知提問的新人 ----
+await import(pathToFileURL(F + 'notify-reply/index.ts').href);   // handler 換成 notify-reply 的
+{
+  const realFetch = globalThis.fetch; const sent = []; let resend = 'ok', asker = { name: '吳佳蓉', email: 'wu@x.example' };
+  globalThis.fetch = async (url, init = {}) => {
+    url = String(url);
+    if (url.includes('/rest/v1/employees')) return new Response(JSON.stringify([asker]), { status: 200 });
+    if (url.includes('api.resend.com/emails')) {
+      sent.push({ auth: init.headers.authorization, body: JSON.parse(init.body) });
+      return resend === '403' ? new Response(JSON.stringify({ message: 'You can only send testing emails to your own email address' }), { status: 403 }) : new Response(JSON.stringify({ id: 'e1' }), { status: 200 });
+    }
+    throw new Error('unexpected ' + url);
+  };
+  globalThis.__extraEnv = { NEWRESEND_API_KEY: 'newkey', WEBHOOK_SECRET: 'sec' };
+  const hook = async (b, secret = 'sec', method = 'POST') => { const r = await handler(new Request('http://x', { method, headers: secret ? { 'x-webhook-secret': secret } : {}, body: method === 'POST' ? JSON.stringify(b) : undefined })); return [r.status, await r.json()]; };
+  const rec = { id: 'p1', employee_id: 'u9', question: '退貨幾天？<b>x</b>', reply: '7 天內，\n請放心', status: '已回覆', replied_by: '林佩珊', notified_at: '2026-11-29T01:00:00Z' };   // 真實流程：reply_pending 回覆的同一個動作就填好 notified_at
+  const upd = (o = {}, old = { status: '待處理' }) => ({ type: 'UPDATE', table: 'pending_questions', record: { ...rec, ...o }, old_record: old });
+
+  assert.equal((await hook(upd(), 'wrong'))[0], 401);                                  // 暗號不對
+  assert.equal((await hook(null, 'sec', 'GET'))[0], 405);
+  [s, j] = await hook({ type: 'INSERT', table: 'pending_questions', record: rec }); assert.ok(j.skipped && !sent.length);   // 新增問題不是這支的事（那是 notify-pending）
+  [s, j] = await hook(upd({ status: '待處理' })); assert.ok(j.skipped && !sent.length);                                      // 還沒回覆
+
+  // 正常：待處理 → 已回覆（notified_at 已經有值也要寄），寄一封給提問的新人
+  [s, j] = await hook(upd()); assert.deepEqual([s, j.sent], [200, 1]);
+  assert.equal(sent.length, 1); assert.equal(sent[0].auth, 'Bearer newkey');                                                     // 用的是新的那把金鑰
+  assert.deepEqual(sent[0].body.to, ['wu@x.example']);
+  assert.equal(sent[0].body.from, '經驗柑仔店 <onboarding@resend.dev>');                                                         // 預設寄件人
+  assert.ok(sent[0].body.subject.includes('林佩珊') && sent[0].body.html.includes('lang="zh-Hant"') && sent[0].body.html.includes('#/n/pending'));
+  assert.ok(sent[0].body.html.includes('&lt;b&gt;x&lt;/b&gt;') && !sent[0].body.html.includes('<b>x</b>'), '使用者輸入的內容要跳脫，不能夾帶 HTML');
+  assert.ok(sent[0].body.html.includes('7 天內，<br>請放心'));
+
+  // 可以用 NEWMAIL_FROM 改寄件人（之後有網域時用）
+  globalThis.__extraEnv.NEWMAIL_FROM = '經驗柑仔店 <noreply@x.example>';
+  await hook(upd()); assert.equal(sent.at(-1).body.from, '經驗柑仔店 <noreply@x.example>'); delete globalThis.__extraEnv.NEWMAIL_FROM;
+
+  // 只寄一封：之後的其他 UPDATE（新人打開待確認清單 → seen 變 true、重送同一筆）舊狀態已經是「已回覆」→ 略過
+  let n0 = sent.length;
+  [s, j] = await hook(upd({ seen: true }, { status: '已回覆' })); assert.ok(j.skipped);
+  [s, j] = await hook(upd({}, { status: '已回覆' })); assert.ok(j.skipped);
+  assert.equal(sent.length, n0);
+
+  // Resend 拒絕（例如沒有驗證網域、寄給別人）→ 502，原因回傳（會出現在 Logs）
+  resend = '403'; n0 = sent.length;
+  [s, j] = await hook(upd()); assert.equal(s, 502); assert.ok(/own email/.test(JSON.stringify(j.detail)));
+  assert.equal(sent.length, n0 + 1); resend = 'ok';
+
+  // 新人沒有 email → 略過，不寄
+  asker = { name: '沒信箱' }; n0 = sent.length; [s, j] = await hook(upd()); assert.ok(j.skipped); assert.equal(sent.length, n0); asker = { name: '吳佳蓉', email: 'wu@x.example' };
+
+  // 沒設金鑰 → 500，不亂寄
+  delete globalThis.__extraEnv.NEWRESEND_API_KEY; [s, j] = await hook(upd()); assert.equal(s, 500);
+
+  globalThis.fetch = realFetch; globalThis.__extraEnv = {};
+}
+console.log('edge functions mock 測試通過（含 notify-reply）');
