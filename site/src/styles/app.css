@@ -329,3 +329,79 @@ a.xk-seg:hover,button.xk-seg:hover{color:var(--ink)}
 .acc-user{display:grid;gap:6px}
 .acc-owner{justify-self:start;padding:2px 12px;border-radius:var(--radius-pill);background:var(--gold-light);border:1.5px solid var(--ink);font-family:var(--font-display);font-size:15px}
 .acc button[aria-pressed=true]{background:var(--gold-tint);border-style:solid;border-width:2px;box-shadow:3px 3px 0 var(--ink)}
+
+/* =========================================================
+   手機版（≤ 700px）
+   - 頂部縮成一排（標誌＋使用者），主選單改成固定在底部的分頁列（拇指好按、不佔頂部空間）
+   - 表格不壓縮欄位：保持最小寬度、可左右滑；姓名與標籤不折行
+   - 分頁標籤單排可左右滑；聊天框高度跟螢幕；首頁時間軸改直式
+   - 按鈕、連結至少 44px 高，輸入框 16px 以上（避免 iOS 點進去自動放大）
+   ========================================================= */
+@media (max-width:700px){
+  /* 頂部 */
+  .top{position:sticky;top:0;z-index:40;flex-wrap:nowrap;justify-content:space-between;align-items:center;gap:10px;padding:8px 14px}
+  .top .brand-logo__mark{width:36px;height:36px}
+  .top .brand-logo__name{font-size:18px}
+  .top .brand-logo__tagline{display:none}
+  .who{gap:8px;flex-wrap:nowrap;min-width:0}
+  .who .name{max-width:5.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+  .who .xk-btn-ghost{min-height:40px;padding:0 12px}
+  /* 主選單 → 底部分頁列 */
+  .nav{position:fixed;left:0;right:0;bottom:0;z-index:50;order:0;flex:none;flex-basis:auto;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px;
+    padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:var(--paper);border-top:2px solid var(--ink);box-shadow:0 -4px 0 rgba(43,30,22,.08)}
+  .navi{position:relative;flex-direction:column;justify-content:center;gap:2px;min-height:56px;padding:4px 2px;border-radius:14px;font-size:12.5px;line-height:1.2;text-align:center}
+  .navi .cnt{position:absolute;top:2px;left:calc(50% + 8px);min-width:18px;height:18px;font-size:11px}
+  /* 內容 */
+  .page{padding:16px 14px calc(96px + env(safe-area-inset-bottom));gap:18px}
+  .foot{padding:14px 14px calc(88px + env(safe-area-inset-bottom))}
+  .phead h1{font-size:26px;margin-top:8px}
+  .pad{padding:18px}
+  .pad-s{padding:16px}
+  .xk-btn{min-height:48px}
+  .xk-btn-ghost{min-height:44px}
+  .linkbtn{min-height:40px}
+  .inp,textarea.inp,select.inp{font-size:16px}
+  .xk-chip{white-space:nowrap}
+  /* 分頁標籤：單排、可左右滑 */
+  .xk-segs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;max-width:100%}
+  .xk-segs::-webkit-scrollbar{display:none}
+  .xk-seg{flex:none;white-space:nowrap;min-height:44px}
+  /* 表格：欄位不被壓扁，整張表可左右滑；題目欄可換行 */
+  .scroll{-webkit-overflow-scrolling:touch}
+  .tbl{min-width:560px}
+  .tbl th,.tbl td{white-space:nowrap;padding:10px 12px}
+  .tbl .q{white-space:normal;min-width:220px;max-width:none}
+  /* 聊天框：高度跟螢幕，不再固定 680px */
+  .chat{height:calc(100dvh - 300px);min-height:380px;max-height:680px}
+  .chat-log{padding:16px 14px;gap:22px}
+  .qa-pair{gap:12px}
+  .msg-me{max-width:90%}
+  .msg-cat{max-width:100%;gap:10px}
+  .msg-cat .xiaoju{width:44px}
+  .chat-in{padding:10px 12px;gap:8px}
+  /* 首頁時間軸：直式，標籤不重疊 */
+  .road,.road.flat,.road.flat.split{position:relative;height:auto;margin:10px 0 0;display:grid;gap:14px;padding-left:4px}
+  .road::before{content:"";position:absolute;left:14px;top:12px;bottom:12px;border-left:3px dashed var(--line)}
+  .road-bar,.road-fill{display:none}
+  .road .stop,.road.flat .stop,.road.flat.split .stop,.road.flat.split .stop.up{position:static;transform:none;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;width:auto;text-align:left;top:auto;bottom:auto;left:auto!important}
+  .road .stop .dot{flex:none;position:relative;z-index:1}
+  .road .stop b{font-size:16px}
+  .road .stop small{font-size:13px}
+  .road-cat{display:none}
+  /* 觸控面積：至少 44px */
+  .top .brand-logo{min-height:44px;display:inline-flex;align-items:center}
+  .who .name{display:inline-flex;align-items:center;min-height:44px}
+  button.xk-chip{min-height:44px;padding:0 14px}
+  .crumb a{display:inline-flex;align-items:center;min-height:44px}
+  .road .stop{min-height:44px}
+  /* 登入頁示範帳號：手機上直接展開，不要卡片裡再捲動 */
+  .acc-list{max-height:none;overflow:visible}
+  /* 首頁「問小橘」：標題、輸入框、按鈕各占一行 */
+  .quick{grid-template-columns:minmax(0,1fr)!important;gap:10px}
+  .quick .xk-btn-ghost{width:100%}
+}
+@media (max-width:380px){
+  .top .brand-logo__name{font-size:16px}
+  .who .xk-chip{display:none}
+  .navi{font-size:11.5px}
+}
