@@ -73,13 +73,15 @@ export default function NHome() {
               <div className="road flat split" style={{ marginTop: 8 }} role="img" aria-label={`到職進度：今天是到職第 ${h.dayNo} 天；${h.stages.map(s => `${s.name} ${s.dueDate}`).join('、')}`}>
                 <div className="road-bar xk-pat-road" />
                 <div className="road-fill" style={{ width: `${todayPct}%` }} />
-                <div className="stop done" style={{ left: 0 }}><span className="dot" /><b>到職</b><small>{md(h.hireDate)}</small></div>
-                <div className="stop now up" style={{ left: `${todayPct}%` }}><span className="dot" /><b>今天・第 {h.dayNo} 天</b></div>
-                {h.stages.map(s => (
-                  <div key={s.type} className={`stop ${s.status === '已完成' ? 'done' : ''}`} style={{ left: `${pct(s.dueDate!)}%` }}>
-                    <span className="dot" /><b>滿 {s.months} 個月</b><small>{s.name}・{md(s.dueDate)}{s.status === '已完成' ? ' ✓' : ''}</small>
-                  </div>
-                ))}
+                {/* 依日期先後排好：桌機版靠位置定位、不受順序影響；手機版改成直式時間線，順序就是閱讀順序 */}
+                {[
+                  { k: 'hire', at: 0, node: <div key="hire" className="stop done" style={{ left: 0 }}><span className="dot" /><b>到職</b><small>{md(h.hireDate)}</small></div> },
+                  { k: 'today', at: todayPct + 0.001, node: <div key="today" className="stop now up" style={{ left: `${todayPct}%` }}><span className="dot" /><b>今天・第 {h.dayNo} 天</b></div> },
+                  ...h.stages.map(s => ({ k: s.type, at: pct(s.dueDate!), node: (
+                    <div key={s.type} className={`stop ${s.status === '已完成' ? 'done' : ''}`} style={{ left: `${pct(s.dueDate!)}%` }}>
+                      <span className="dot" /><b>滿 {s.months} 個月</b><small>{s.name}・{md(s.dueDate)}{s.status === '已完成' ? ' ✓' : ''}</small>
+                    </div>) })),
+                ].sort((x, y) => x.at - y.at).map(x => x.node)}
               </div>
             </section>
             <div className="g3">
